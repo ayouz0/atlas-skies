@@ -70,3 +70,46 @@ def landings(pts):
                     break
             airborne = False
 
+
+def main(day):
+    d = day.replace(".", "-")
+    arr = open(f"data/arrivals-{d}.jsonl", "w")
+    mor = open(f"data/morocco-{d}.jsonl", "w")
+    seen = n_arr = n_mor = 0
+    with tarfile.open(fileobj=Parts(parts(day)), mode="r|") as tar:
+        for m in tar:
+            if "trace_full" not in m.name or not m.isfile():
+                continue
+            seen += 1
+            raw = tar.extractfile(m).read()
+            try:
+                t = json.loads(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
+            except Exception:
+                continue
+            base = t["timestamp"]
+            pts = [[round(base + p[0], 1), p[1], p[2], p[3], p[4], p[5], p[7]] for p in t.get("trace") or []]
+            info = next((p[8] for p in t.get("trace") or [] if isinstance(p[8], dict)), {}) or {}
+            meta = {"icao": t.get("icao"), "type": t.get("t"), "reg": t.get("r"), "flight": (info.get("flight") or "").strip()}
+
+            for code, i in landings(pts):
+                touch = pts[i][0]
+                track = [p for p in pts[:i + 1] if p[0] >= touch - LOOKBACK and p[1] is not None and p[3] != "ground"]
+                if len(track) > 20:
+                    arr.write(json.dumps({**meta, "airport": code, "touchdown": touch, "trace": track}) + "\n")
+                    n_arr += 1
+
+            over, last = [], 0
+            for p in pts:
+                if p[1] is not None and in_box(p[1], p[2], MOROCCO) and p[0] - last >= 60:
+                    over.append(p)
+                    last = p[0]
+            if over:
+                mor.write(json.dumps({**meta, "trace": over}) + "\n")
+                n_mor += 1
+            if seen % 20000 == 0:
+                print(f"{day}: seen {seen}, {n_arr} canary landings, {n_mor} over morocco", file=sys.stderr, flush=True)
+    print(f"{day}: done, seen {seen}, {n_arr} canary landings, {n_mor} over morocco", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])
