@@ -35,7 +35,7 @@ Tenerife North sits at 2,076 ft, a plain "below 300 ft" rule never sees a plane 
 python extract.py 2026.12.12   # ~10 min per day
 ```
 
-3 days in `data/`: 682 landings. Island hoppers (Binter's ATRs) fly 5-6 legs a day, so a
+3 days in `data/`: 682 landings. Island hoppers fly several legs a day, so a
 track is cut at the last 5 minute gap before touchdown, that's the plane sitting at a gate,
 otherwise "3 hours before landing" reaches back into the previous flight.
 
