@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>atlas skies</title>
+<style>
+  :root { --sea: #0e1a2b; --land: #1d2b3f; --edge: #33475f; --text: #e8edf3; --muted: #8b9bb0; --hot: #ff8a3d; }
+  body { margin: 0; background: var(--sea); color: var(--text); font: 14px/1.4 system-ui, sans-serif; display: grid; grid-template-columns: 1fr 340px; height: 100vh; }
+  svg { width: 100%; height: 100%; display: block; }
+  .land { fill: var(--land); stroke: var(--edge); stroke-width: .6; }
+  .label { fill: var(--muted); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+  .trail { fill: none; stroke: #4f6d92; stroke-width: 1.2; opacity: .7; }
+  .trail.in { stroke: var(--hot); opacity: .9; }
+  .plane { fill: #9fb4cc; }
+  .plane.in { fill: var(--hot); }
+  .apt { fill: none; stroke: var(--hot); stroke-width: 1.5; }
+  .aptname { fill: var(--hot); font-size: 10px; }
+  aside { border-left: 1px solid #22324a; padding: 20px; overflow: auto; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+  .stat { background: #152338; border-radius: 8px; padding: 10px 12px; }
+  .stat b { display: block; font-size: 24px; }
+  .stat span { color: var(--muted); font-size: 12px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 8px; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 7px 4px; border-top: 1px solid #22324a; }
+  td.eta { text-align: right; color: var(--hot); font-weight: 600; white-space: nowrap; }
+  .small { color: var(--muted); font-size: 12px; }
+  .empty { color: var(--muted); padding: 8px 0; }
+</style>
+</head>
+<body>
+<svg id="map" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet"></svg>
+<aside>
+  <h1>atlas skies</h1>
+  <p class="sub">live ads-b over Morocco and the Canary Islands, with a predicted landing time for every plane on its way down to the islands</p>
+  <div class="stats">
+    <div class="stat"><b id="n">-</b><span>aircraft on the map</span></div>
+    <div class="stat"><b id="mor">-</b><span>crossed Morocco today</span></div>
+  </div>
+  <h2>landing soon</h2>
+  <table id="arr"></table>
+  <p class="small" id="upd"></p>
+</aside>
+<script>
+// plain equirectangular projection, at this latitude and zoom nobody can tell the difference
+const BOX = { latMin: 26.8, latMax: 36.2, lonMin: -18.8, lonMax: -1.5 };
+const W = 1000, H = 700;
+const k = Math.min(W / (BOX.lonMax - BOX.lonMin) / Math.cos(31 * Math.PI / 180), H / (BOX.latMax - BOX.latMin));
+const cx = (BOX.lonMin + BOX.lonMax) / 2, cy = (BOX.latMin + BOX.latMax) / 2;
+const px = (lat, lon) => [W / 2 + (lon - cx) * k * Math.cos(31 * Math.PI / 180), H / 2 - (lat - cy) * k];
+const svg = document.getElementById("map");
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs, parent = svg) => { const e = document.createElementNS(NS, tag); for (const a in attrs) e.setAttribute(a, attrs[a]); parent.appendChild(e); return e; };
+
