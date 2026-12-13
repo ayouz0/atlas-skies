@@ -98,3 +98,78 @@ class Replay:
                         "alt_baro": p[3], "gs": p[4], "track": p[5], "baro_rate": p[6], "seen_pos": now - p[0]}
         return now, seen
 
+
+source = fetch_live
+
+
+def poll_once():
+    now, seen = source()
+    out = []
+    day = time.strftime("%Y-%m-%d", time.gmtime(now))
+    for hx, ac in seen.items():
+        if "lat" not in ac or not in_box(ac["lat"], ac["lon"], MAP_BOX):
+            continue
+        alt = ac.get("alt_baro")
+        p = [now - (ac.get("seen_pos") or 0), ac["lat"], ac["lon"], alt, ac.get("gs"), ac.get("track"), ac.get("baro_rate")]
+        h = history[hx]
+        h.append(p)
+        f = {"hex": hx, "flight": (ac.get("flight") or "").strip(), "type": ac.get("t"), "reg": ac.get("r"),
+             "lat": p[1], "lon": p[2], "alt": alt, "gs": p[4], "track": p[5],
+             "trail": [[q[1], q[2]] for q in h]}
+        ap = guess_airport(p)
+        if ap and model is not None:
+            r = row(p, [q for q in h if p[0] - 120 <= q[0] < p[0]], ap, ac.get("t"))
+            if r is not None:
+                minutes = float(model.predict([r])[0])
+                f.update(dest=ap, eta_min=round(max(minutes, 0), 1), eta_utc=time.strftime("%H:%M", time.gmtime(now + minutes * 60)))
+        out.append(f)
+        if in_box(p[1], p[2], MOROCCO):
+            with lock:
+                if state["day"] != day:
+                    state["day"], state["morocco_today"] = day, set()
+                state["morocco_today"].add(hx)
+    for hx in list(history):
+        if hx not in seen:
+            del history[hx]
+    with lock:
+        state["flights"], state["updated"] = out, now
+
+
+def poller():
+    while True:
+        poll_once()
+        time.sleep(POLL)
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *a, **kw):
+        super().__init__(*a, directory="web", **kw)
+
+    def do_GET(self):
+        if self.path.startswith("/api/flights"):
+            with lock:
+                body = json.dumps({"updated": state["updated"], "flights": state["flights"],
+                                   "morocco_today": len(state["morocco_today"]),
+                                   "airports": AIRPORTS}).encode()
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        super().do_GET()
+
+    def log_message(self, *a):
+        pass
+
+
+if __name__ == "__main__":
+    if "--replay" in sys.argv:
+        source = Replay(sys.argv[sys.argv.index("--replay") + 1])
+        POLL = 1   # one real second = 10 replayed seconds, same as a live poll
+    if model is None:
+        print("no model.pkl, run train.py first. showing the map without predictions")
+    threading.Thread(target=poller, daemon=True).start()
+    port = int(os.environ.get("PORT", 8000))
+    print(f"http://localhost:{port}")
+    ThreadingHTTPServer(("", port), Handler).serve_forever()
