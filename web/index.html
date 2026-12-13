@@ -55,3 +55,48 @@ const svg = document.getElementById("map");
 const NS = "http://www.w3.org/2000/svg";
 const el = (tag, attrs, parent = svg) => { const e = document.createElementNS(NS, tag); for (const a in attrs) e.setAttribute(a, attrs[a]); parent.appendChild(e); return e; };
 
+const landLayer = el("g", {}), dyn = el("g", {});
+fetch("land.json").then(r => r.json()).then(countries => {
+  for (const c of countries)
+    for (const ring of c.rings)
+      el("path", { class: "land", d: "M" + ring.map(([lon, lat]) => px(lat, lon).map(v => v.toFixed(1)).join(",")).join("L") + "Z" }, landLayer);
+  for (const [name, lat, lon] of [["Morocco", 31.6, -6.8], ["Canary Islands", 29.4, -16.6], ["Spain", 36.2, -4.6], ["Algeria", 31, -1.6]]) {
+    const [x, y] = px(lat, lon);
+    el("text", { class: "label", x, y, "text-anchor": "middle" }, landLayer).textContent = name;
+  }
+});
+
+function plane(x, y, track, cls) {
+  // a small arrow pointing where the plane is going
+  const g = el("g", { transform: `translate(${x},${y}) rotate(${track || 0})` }, dyn);
+  el("path", { class: "plane " + cls, d: "M0,-7 L4,5 L0,2.5 L-4,5 Z" }, g);
+}
+
+async function tick() {
+  const d = await (await fetch("/api/flights")).json();
+  dyn.innerHTML = "";
+  for (const code in d.airports) {
+    const a = d.airports[code], [x, y] = px(a.lat, a.lon);
+    el("circle", { class: "apt", cx: x, cy: y, r: 4 }, dyn);
+    el("text", { class: "aptname", x: x + 7, y: y + 3 }, dyn).textContent = code;
+  }
+  for (const f of d.flights) {
+    const cls = f.dest ? "in" : "";
+    if (f.trail.length > 1) el("path", { class: "trail " + cls, d: "M" + f.trail.map(([la, lo]) => px(la, lo).join(",")).join("L") }, dyn);
+    const [x, y] = px(f.lat, f.lon);
+    plane(x, y, f.track, cls);
+  }
+  const arr = d.flights.filter(f => f.dest).sort((a, b) => a.eta_min - b.eta_min);
+  document.getElementById("n").textContent = d.flights.length;
+  document.getElementById("mor").textContent = d.morocco_today;
+  document.getElementById("arr").innerHTML = arr.length ? arr.map(f =>
+    `<tr><td><b>${f.flight || f.reg || f.hex}</b> <span class="small">${f.type || ""}</span><br><span class="small">to ${d.airports[f.dest].name} · ${typeof f.alt === "number" ? f.alt.toLocaleString() + " ft" : f.alt}</span></td>
+     <td class="eta">${f.eta_utc} UTC<br><span class="small">in ${Math.round(f.eta_min)} min</span></td></tr>`).join("")
+    : `<tr><td class="empty">nobody coming down right now</td></tr>`;
+  document.getElementById("upd").textContent = "updated " + new Date(d.updated * 1000).toUTCString().slice(17, 25) + " UTC, every 10 s";
+}
+tick();
+setInterval(tick, 10000);
+</script>
+</body>
+</html>
