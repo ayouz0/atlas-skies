@@ -1,0 +1,24 @@
+name: ci
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - run: pytest -q
+      # retrain from the committed days and fail if the model stops beating the naive answer
+      - run: python train.py | tee out.txt
+      - run: |
+          python - <<'PY'
+          import re
+          line = next(l for l in open("out.txt") if l.startswith("| all |"))
+          naive, model = [float(x) for x in re.findall(r"([\d.]+) min", line)]
+          print(f"naive {naive} min, model {model} min")
+          assert model < naive / 2, "model is not clearly better than distance / speed anymore"
+          PY
