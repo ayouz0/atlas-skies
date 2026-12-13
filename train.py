@@ -28,7 +28,7 @@ def samples(path):
     for line in open(path):
         a = json.loads(line)
         pts, touch = a["trace"], a["touchdown"]
-        # inter-island planes fly 5-6 legs a day, and 3 hours back can reach the previous leg.
+        # inter-island planes fly several legs a day, and 3 hours back can reach the previous leg.
         # ground points aren't kept, so sitting at the gate shows up as a gap: cut there
         for k in range(len(pts) - 1, 0, -1):
             if pts[k][0] - pts[k - 1][0] > GAP_S:
