@@ -52,3 +52,50 @@ the same flight on both sides would make it look a lot better than it is.
 
 test day: `data/arrivals-2026-12-12.jsonl` (239 landings, 5600 samples), trained on 2 other day(s)
 
+| distance to runway | samples | naive (distance / speed) | model |
+|---|---|---|---|
+| 0-25 km | 1165 | 2.1 min | **0.5 min** |
+| 25-50 km | 742 | 5.5 min | **1.0 min** |
+| 50-100 km | 807 | 7.2 min | **1.3 min** |
+| 100-200 km | 1223 | 8.4 min | **1.4 min** |
+| 200-400 km | 1663 | 10.2 min | **1.6 min** |
+| all | 5600 | 7.1 min | **1.2 min** |
+
+median error of the model: 0.8 min, 90% of predictions within 2.9 min
+
+| airport | landings in test day | model error |
+|---|---|---|
+| Gran Canaria (GCLP) | 1 | 2.0 min |
+| Tenerife North (GCXO) | 92 | 1.3 min |
+| Lanzarote (GCRR) | 114 | 1.1 min |
+| Fuerteventura (GCFV) | 32 | 1.4 min |
+
+The baseline is "distance divided by ground speed". It's off by 10 minutes from 300 km out
+because planes don't fly straight at the runway: they slow down, follow arrival routes and
+turn onto final. The model learns those for each airport.
+
+![error](docs/error.png)
+
+## Honest limits
+
+- **Coverage.** adsb.lol is fed by volunteers' receivers. Lanzarote, Fuerteventura and Tenerife
+  North are seen down to the runway. Gran Canaria and Tenerife South are mostly not seen low
+  enough to detect the landing, so they barely exist in the training data. Over Morocco there's
+  no low coverage at all, that's why the predictions are for the islands and not for Casablanca.
+- **Destination is a guess.** Live, a plane gets a prediction when it's below FL260, coming down,
+  within 300 km and pointing at an island airport (`server.py`, `guess_airport`).
+- **3 days of data.** Good enough to beat the naive answer by 6x. Not enough for seasons,
+  weather or the summer schedule.
+
+## Layout
+
+```
+extract.py   stream a day of adsb.lol history, keep canary landings + morocco traffic
+geo.py       airports, distances, bearings
+features.py  shared by training and the live server, so they can't drift apart
+train.py     training + evaluation on a held-out day, writes docs/
+server.py    live (or replayed) map + predictions, stdlib only
+web/         the map, plain svg, no map library
+```
+
+Map outlines: Natural Earth (public domain). Flight data: adsb.lol (ODbL).
